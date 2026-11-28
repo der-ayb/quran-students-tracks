@@ -1722,58 +1722,116 @@ const syncSmsRequirementOptions = () => {
 smsIncludeRequirements?.addEventListener("change", syncSmsRequirementOptions);
 syncSmsRequirementOptions();
 
+const buildSmsMessage = () => {
+  if (!pendingSmsMessage) return "";
+  if (!pendingSmsMessage.isPresent) return pendingSmsMessage.absenceMessage || "";
+
+  const selectedOptions = Array.from(
+    document.querySelectorAll("#smsCustomizeModal [data-sms-option]:checked"),
+  );
+  const selectedRequirementOptions = new Set(
+    selectedOptions.map((input) => input.dataset.smsOption),
+  );
+  return (
+    "--" +
+    pendingSmsMessage.name +
+    "------\n" +
+    selectedOptions
+      .map((input) => {
+        const part = pendingSmsMessage.parts[input.dataset.smsOption];
+        return typeof part === "function"
+          ? part(selectedRequirementOptions)
+          : part;
+      })
+      .filter(Boolean)
+      .join("\n")
+  );
+};
+
+const updateSmsPreview = () => {
+  const preview = document.getElementById("smsPreview");
+  if (preview) preview.textContent = buildSmsMessage();
+};
+
+document
+  .querySelectorAll("#smsCustomizeModal [data-sms-option]")
+  .forEach((input) => input.addEventListener("change", updateSmsPreview));
+smsCustomizeModalElement?.addEventListener("shown.bs.modal", updateSmsPreview);
+
+const sendSmsPreview = async (channel) => {
+  if (!pendingSmsMessage) {
+    window.showToast("error", "تعذر إعداد رسالة SMS.");
+    return;
+  }
+
+  const message = document.getElementById("smsPreview")?.value ?? buildSmsMessage();
+
+  document
+    .querySelectorAll("#smsCustomizeModal [data-sms-option]:checked")
+    .forEach((input) =>
+      localStorage.setItem(
+        `smsMessageOption_${input.dataset.smsOption}`,
+        "true",
+      ),
+    );
+
+  document
+    .querySelectorAll("#smsCustomizeModal [data-sms-option]:not(:checked)")
+    .forEach((input) =>
+      localStorage.setItem(
+        `smsMessageOption_${input.dataset.smsOption}`,
+        "false",
+      ),
+    );
+
+  if (!message.trim()) {
+    window.showToast("warning", "يرجى اختيار معلومة واحدة على الأقل.");
+    return;
+  }
+
+  const { phone } = pendingSmsMessage;
+  if (channel === "copy") {
+    try {
+      await navigator.clipboard.writeText(message);
+      window.showToast("success", "تم نسخ الرسالة.");
+    } catch {
+      window.showToast("error", "تعذر نسخ الرسالة.");
+    }
+    return;
+  }
+
+  pendingSmsMessage = null;
+  smsCustomizeModal?.hide();
+  if (channel === "whatsapp") {
+    const whatsappPhone = phone.replace(/\D/g, "");
+    window.open(
+      `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  } else if (channel === "telegram") {
+    window.open(
+      `https://t.me/share/url?url=&text=${encodeURIComponent(message)}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
+  } else {
+    window.location.href = `sms:${phone}?body=${encodeURIComponent(message)}`;
+  }
+};
+
 document
   .getElementById("smsSendConfirmBtn")
-  ?.addEventListener("click", function () {
-    if (!pendingSmsMessage) {
-      window.showToast("error", "تعذر إعداد رسالة SMS.");
-      return;
-    }
-
-    const selectedOptions = Array.from(
-      document.querySelectorAll("#smsCustomizeModal [data-sms-option]:checked"),
-    );
-    const selectedRequirementOptions = new Set(
-      selectedOptions.map((input) => input.dataset.smsOption),
-    );
-    const message = pendingSmsMessage.isPresent
-      ? "--" +
-        pendingSmsMessage.name +
-        "------\n" +
-        selectedOptions
-          .map((input) => {
-            localStorage.setItem(
-              `smsMessageOption_${input.dataset.smsOption}`,
-              "true",
-            );
-            const part = pendingSmsMessage.parts[input.dataset.smsOption];
-            return typeof part === "function"
-              ? part(selectedRequirementOptions)
-              : part;
-          })
-          .filter(Boolean)
-          .join("\n")
-      : pendingSmsMessage.absenceMessage;
-
-    document
-      .querySelectorAll("#smsCustomizeModal [data-sms-option]:not(:checked)")
-      .forEach((input) =>
-        localStorage.setItem(
-          `smsMessageOption_${input.dataset.smsOption}`,
-          "false",
-        ),
-      );
-
-    if (!message.trim()) {
-      window.showToast("warning", "يرجى اختيار معلومة واحدة على الأقل.");
-      return;
-    }
-
-    const { phone } = pendingSmsMessage;
-    pendingSmsMessage = null;
-    smsCustomizeModal?.hide();
-    window.location.href = `sms:${phone}?body=${encodeURIComponent(message)}`;
-  });
+  ?.addEventListener("click", () => sendSmsPreview("sms"));
+document
+  .getElementById("smsSendWhatsappBtn")
+  ?.addEventListener("click", () => sendSmsPreview("whatsapp"));
+document
+  .getElementById("telegramSendBtn")
+  ?.addEventListener("click", () => sendSmsPreview("telegram"));
+document
+  .getElementById("copyBtn")
+  ?.addEventListener("click", () => sendSmsPreview("copy"));
 
 document
   .getElementById("studentsExportConfirmBtn")
@@ -3553,12 +3611,6 @@ async function loadDayStudentsList() {
             `إنشاء رسالة SMS إلى ولي ${full_name}`,
           );
           smsButton.addEventListener("click", () => {
-            if (attendanceValue != 1) {
-              pendingSmsMessage = null;
-              window.location.href = `sms:${parentPhone}?body=${encodeURIComponent(absenceSmsMessage)}`;
-              return;
-            }
-
             if (!smsCustomizeModal) {
               window.showToast("error", "نافذة تخصيص رسالة SMS غير موجودة.");
               return;
@@ -3570,6 +3622,7 @@ async function loadDayStudentsList() {
               parts: smsMessageParts,
               absenceMessage: absenceSmsMessage,
             };
+            updateSmsPreview();
             smsCustomizeModal.show();
           });
           historyContent.appendChild(smsButton);
