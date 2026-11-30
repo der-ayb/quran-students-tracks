@@ -1059,6 +1059,9 @@ function changeWorkingClassroomHandler(option = null) {
       workingClassroomSelect.options[workingClassroomSelect.selectedIndex];
 
   isTalkinClassroom = option.text.includes("تلقين");
+  document
+    .querySelector(".evaluationsRange")
+    ?.classList.toggle("d-none", isTalkinClassroom);
   obligatoryCheck.disabled = isTalkinClassroom;
   isGirls = option.dataset.sex === "إناث";
   haircutInput.disabled = isGirls;
@@ -1722,6 +1725,35 @@ const syncSmsRequirementOptions = () => {
 smsIncludeRequirements?.addEventListener("change", syncSmsRequirementOptions);
 syncSmsRequirementOptions();
 
+const smsIncludeDate = document.getElementById("smsIncludeDate");
+const smsDateFormatOptions = document.querySelectorAll(
+  '#smsCustomizeModal input[name="smsDateFormat"]',
+);
+smsDateFormatOptions.forEach((input) => {
+  input.checked = input.value ===
+    (localStorage.getItem("smsMessageDateFormat") || "hijri");
+});
+const syncSmsDateFormatOptions = () => {
+  smsDateFormatOptions.forEach((input) => {
+    input.disabled = !smsIncludeDate.checked;
+  });
+};
+smsIncludeDate?.addEventListener("change", syncSmsDateFormatOptions);
+syncSmsDateFormatOptions();
+
+const buildSmsDateMessage = () => {
+  const date = new Date(`${workingDay}T12:00:00`);
+  if (document.getElementById("smsIncludeGregorianDate")?.checked) {
+    const formatter = new Intl.DateTimeFormat("ar-DZ-u-ca-gregory", {
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    return `-----${formatter.format(date)}`;
+  }
+  return `-----${formatHijriDate(date, true, true)}`;
+};
+
 const buildSmsMessage = () => {
   if (!pendingSmsMessage) return "";
   if (!pendingSmsMessage.isPresent) return pendingSmsMessage.absenceMessage || "";
@@ -1733,7 +1765,6 @@ const buildSmsMessage = () => {
     selectedOptions.map((input) => input.dataset.smsOption),
   );
   return (
-    "--" +
     pendingSmsMessage.name +
     "------\n" +
     selectedOptions
@@ -1756,7 +1787,45 @@ const updateSmsPreview = () => {
 document
   .querySelectorAll("#smsCustomizeModal [data-sms-option]")
   .forEach((input) => input.addEventListener("change", updateSmsPreview));
+smsDateFormatOptions.forEach((input) =>
+  input.addEventListener("change", updateSmsPreview),
+);
 smsCustomizeModalElement?.addEventListener("shown.bs.modal", updateSmsPreview);
+
+const getDefaultMessagePlatforms = () => {
+  try {
+    const savedPlatforms = JSON.parse(
+      localStorage.getItem("defaultMessagePlatform") || "{}",
+    );
+    return savedPlatforms && typeof savedPlatforms === "object"
+      ? savedPlatforms
+      : {};
+  } catch {
+    return {};
+  }
+};
+
+const rememberMessagePlatform = (phone, platform) => {
+  if (!phone || !["sms", "telegram", "whatsapp"].includes(platform)) return;
+  const savedPlatforms = getDefaultMessagePlatforms();
+  savedPlatforms[phone] = platform;
+  localStorage.setItem("defaultMessagePlatform", JSON.stringify(savedPlatforms));
+};
+
+const promoteSmsPlatform = (platform) => {
+  const sendButton = smsSendButtonGroup?.querySelector("#smsSendConfirmBtn");
+  const menuItem = Array.from(
+    smsSendButtonGroup?.querySelectorAll(".dropdown-item[data-sms-channel]") || [],
+  ).find((item) => item.dataset.smsChannel === platform);
+  if (!sendButton || !menuItem || sendButton.dataset.smsChannel === platform) return;
+
+  const previousHtml = sendButton.innerHTML;
+  const previousChannel = sendButton.dataset.smsChannel;
+  sendButton.innerHTML = menuItem.innerHTML;
+  sendButton.dataset.smsChannel = menuItem.dataset.smsChannel;
+  menuItem.innerHTML = previousHtml;
+  menuItem.dataset.smsChannel = previousChannel;
+};
 
 const sendSmsPreview = async (channel) => {
   if (!pendingSmsMessage) {
@@ -1784,12 +1853,17 @@ const sendSmsPreview = async (channel) => {
       ),
     );
 
+  smsDateFormatOptions.forEach((input) =>
+    input.checked && localStorage.setItem("smsMessageDateFormat", input.value),
+  );
+
   if (!message.trim()) {
     window.showToast("warning", "يرجى اختيار معلومة واحدة على الأقل.");
     return;
   }
 
   const { phone } = pendingSmsMessage;
+  rememberMessagePlatform(phone, channel);
   if (channel === "copy") {
     try {
       await navigator.clipboard.writeText(message);
@@ -1802,8 +1876,8 @@ const sendSmsPreview = async (channel) => {
 
   pendingSmsMessage = null;
   smsCustomizeModal?.hide();
+  const whatsappPhone = phone.replace(/\D/g, "");
   if (channel === "whatsapp") {
-    const whatsappPhone = phone.replace(/\D/g, "");
     window.open(
       `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`,
       "_blank",
@@ -1811,27 +1885,29 @@ const sendSmsPreview = async (channel) => {
     );
   } else if (channel === "telegram") {
     window.open(
-      `https://t.me/share/url?url=&text=${encodeURIComponent(message)}`,
+      `https://t.me/${whatsappPhone}?text=${encodeURIComponent(message)}`,
       "_blank",
-      "noopener,noreferrer",
+      "noopener,noreferrer"
     );
   } else {
     window.location.href = `sms:${phone}?body=${encodeURIComponent(message)}`;
   }
 };
 
-document
+const smsSendButtonGroup = document
   .getElementById("smsSendConfirmBtn")
-  ?.addEventListener("click", () => sendSmsPreview("sms"));
-document
-  .getElementById("smsSendWhatsappBtn")
-  ?.addEventListener("click", () => sendSmsPreview("whatsapp"));
-document
-  .getElementById("telegramSendBtn")
-  ?.addEventListener("click", () => sendSmsPreview("telegram"));
-document
-  .getElementById("copyBtn")
-  ?.addEventListener("click", () => sendSmsPreview("copy"));
+  ?.closest(".btn-group");
+
+smsSendButtonGroup?.addEventListener("click", (event) => {
+  const menuItem = event.target.closest(".dropdown-item[data-sms-channel]");
+  if (menuItem && smsSendButtonGroup.contains(menuItem)) {
+    promoteSmsPlatform(menuItem.dataset.smsChannel);
+    return;
+  }
+
+  const sendButton = event.target.closest("#smsSendConfirmBtn");
+  if (sendButton) sendSmsPreview(sendButton.dataset.smsChannel);
+});
 
 document
   .getElementById("studentsExportConfirmBtn")
@@ -2815,7 +2891,6 @@ function setOrGetOptionValueByText(selector, text, get = false) {
 }
 
 async function showStudentDayModal(
-  isUniqueStudent = true,
   is_talkin_classroom = false,
   isMaximizeModal = false,
 ) {
@@ -2825,17 +2900,9 @@ async function showStudentDayModal(
   studentDayFormSubmitBtn.nextElementSibling.disabled = true;
 
   newStudentDayModalBody.style.display = "block";
-  if (isUniqueStudent) {
     document
       .getElementById("present")
       .parentElement.style.removeProperty("display");
-  } else {
-    evaluationCollapse.show();
-    document.getElementById("present").parentElement.style.display = "none";
-  }
-
-  document.getElementById("requirCollapse").parentElement.style.display =
-    isUniqueStudent ? "block" : "none";
 
   if (!isMaximizeModal) {
     document.getElementById("evaluationCollapse").parentElement.style.display =
@@ -2852,9 +2919,6 @@ async function showStudentDayModal(
     document.getElementById("JustifiedAbsence").disabled =
       minimizeBag.justifiedAbsenceInputDisabled;
   }
-
-  evalMoyenne.disabled = !isUniqueStudent;
-  retardInput.disabled = !isUniqueStudent;
 }
 
 function parseRequirment(requir, book, bulletin = false) {
@@ -3284,7 +3348,7 @@ async function loadDayStudentsList() {
             minimizeModalBtn.disabled = true;
           }
 
-          showStudentDayModal(true, is_talkin_classroom, event.detail === true);
+          showStudentDayModal(is_talkin_classroom, event.detail === true);
 
           for (const option of requirTeacherInput.options) {
             option.disabled = option.value == student_id;
@@ -3597,6 +3661,7 @@ async function loadDayStudentsList() {
                 false,
               )}`
             : null,
+          date: buildSmsDateMessage,
         };
         const absenceSmsMessage = `السلام عليكم. ليكن في علمكم أن إبن${isGirls ? "ت" : ""}كم ${studentFName} غائب${isGirls ? "ة" : ""} عن حصة تحفيظ القرآن اليوم`;
 
@@ -3611,6 +3676,17 @@ async function loadDayStudentsList() {
             `إنشاء رسالة SMS إلى ولي ${full_name}`,
           );
           smsButton.addEventListener("click", () => {
+            if (attendanceValue != 1) {
+              rememberMessagePlatform(parentPhone, "sms");
+              const dateMessage = smsIncludeDate.checked
+                ? buildSmsDateMessage()
+                : "";
+              const message = [absenceSmsMessage, dateMessage]
+                .filter(Boolean)
+                .join("\n");
+              window.location.href = `sms:${parentPhone}?body=${encodeURIComponent(message)}`;
+              return;
+            }
             if (!smsCustomizeModal) {
               window.showToast("error", "نافذة تخصيص رسالة SMS غير موجودة.");
               return;
@@ -3622,6 +3698,9 @@ async function loadDayStudentsList() {
               parts: smsMessageParts,
               absenceMessage: absenceSmsMessage,
             };
+            promoteSmsPlatform(
+              getDefaultMessagePlatforms()[parentPhone] || "sms",
+            );
             updateSmsPreview();
             smsCustomizeModal.show();
           });
@@ -3827,92 +3906,9 @@ async function loadDayStudentsList() {
                     window.showToast("info", "الرجاء اختيار تلاميذ.");
                     return;
                   }
-                  for (let selectedRow of selectedRows) {
-                    if (selectedRow.attendance.includes("markPresence(")) {
-                      window.showToast("info", "الرجاء اختيار تلاميذ حاضرين.");
-                      return;
-                    }
-                  }
+                  
+                  
 
-                  showStudentDayModal(false);
-
-                  studentNameInput.value = `${selectedRows.length} طالب${
-                    isGirls ? "ة" : ""
-                  }`;
-
-                  clothingInput.value = "0";
-                  haircutInput.value = "0";
-                  behaviorInput.value = "0";
-                  prayerInput.value = "0";
-                  addedPointsInput.value = "0";
-
-                  const working_day_id = workingDayID;
-                  studentDayFormSubmitBtn.onclick = async function () {
-                    if (!project_db) {
-                      window.showToast("info", "لا يوجد قاعدة بيانات مفتوحة.");
-                      return;
-                    }
-                    selectedRows.forEach((selectedRow) => {
-                      if (!project_db) {
-                        window.showToast(
-                          "info",
-                          "لا يوجد قاعدة بيانات مفتوحة.",
-                        );
-                        return;
-                      }
-
-                      // Build UPDATE query dynamically
-                      const updates = [];
-                      const values = {
-                        clothing: parseInt(clothingInput.value) || 0,
-                        haircut: parseInt(haircutInput.value) || 0,
-                        behavior: parseInt(behaviorInput.value) || 0,
-                        prayer: parseInt(prayerInput.value) || 0,
-                        added_points: parseFloat(addedPointsInput.value) || 0,
-                      };
-
-                      // Add non-zero values to update array
-                      if (values.clothing)
-                        updates.push(`clothing = ${values.clothing}`);
-                      if (values.haircut)
-                        updates.push(`haircut = ${values.haircut}`);
-                      if (values.behavior)
-                        updates.push(`behavior = ${values.behavior}`);
-                      if (values.prayer)
-                        updates.push(
-                          `prayer = COALESCE(prayer,0) + ${values.prayer}`,
-                        );
-                      if (values.added_points)
-                        updates.push(
-                          `added_points = COALESCE(added_points,0) + ${values.added_points}`,
-                        );
-
-                      // Calculate total moyenne adjustment
-                      const moyenneAdjustment = (
-                        values.clothing +
-                        values.haircut +
-                        values.behavior +
-                        values.prayer +
-                        values.added_points
-                      ).toFixed(2);
-
-                      // Add moyenne update
-                      updates.push(`moyenne = moyenne + ${moyenneAdjustment}`);
-
-                      // Execute update if there are changes
-                      if (updates.length) {
-                        project_db.run(`
-                          UPDATE day_evaluations 
-                          SET ${updates.join(", ")}
-                          WHERE student_id = ${selectedRow.id} 
-                          AND day_id = ${working_day_id}
-                        `);
-                      }
-                    });
-                    saveToIndexedDB(project_db.export());
-                    loadDayStudentsList();
-                    studentDayModal.hide();
-                  };
                 },
               },
               {
@@ -4207,7 +4203,6 @@ async function loadDayStudentsList() {
 
       // Mark rows without position with '-'
       rowsWithoutPosition.forEach(function (row) {
-        // dt.cell(row.index, 8).data("/");
         priorityObj[row.data.id] = null;
       });
 

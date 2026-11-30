@@ -750,7 +750,8 @@
               <label class="form-check-label" for="exportStudentName">الاسم</label>
             </div>
             <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-export-column="11" id="exportStudentBirthDate" checked>
+              <input class="form-check-input" type="checkbox" data-export-column="11" id="exportStudentBirthDate"
+                checked>
               <label class="form-check-label" for="exportStudentBirthDate">تاريخ الميلاد</label>
             </div>
             <div class="form-check">
@@ -770,16 +771,16 @@
               <label class="form-check-label" for="studentBirthDateGregorian">ميلادي</label>
             </div>
             <div class="form-check form-check-inline">
-              <input class="form-check-input" type="radio" name="studentBirthDateCalendar"
-                id="studentBirthDateHijri" value="hijri">
+              <input class="form-check-input" type="radio" name="studentBirthDateCalendar" id="studentBirthDateHijri"
+                value="hijri">
               <label class="form-check-label" for="studentBirthDateHijri">هجري</label>
             </div>
           </fieldset>
           <fieldset>
             <legend class="fs-6">نوع الملف</legend>
             <div class="btn-group" role="group" aria-label="نوع الملف">
-              <input type="radio" class="btn-check" name="studentsExportType" id="studentsExportExcel"
-                value="excel" autocomplete="off" checked>
+              <input type="radio" class="btn-check" name="studentsExportType" id="studentsExportExcel" value="excel"
+                autocomplete="off" checked>
               <label class="btn btn-outline-success" for="studentsExportExcel"><i class="fa-solid fa-file-excel"></i>
                 Excel</label>
               <input type="radio" class="btn-check" name="studentsExportType" id="studentsExportPdf" value="pdf"
@@ -810,49 +811,72 @@
         <div class="modal-body">
           <fieldset>
             <legend class="fs-6">المعلومات المضمنة في الرسالة</legend>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-sms-option="retard" id="smsIncludeRetard" checked>
-              <label class="form-check-label" for="smsIncludeRetard">التأخر</label>
+            <div class="evaluationsRange row px-3">
+              <div class="form-check col-6 col-sm-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="retard" id="smsIncludeRetard" checked>
+                <label class="form-check-label" for="smsIncludeRetard">التأخر</label>
+              </div>
+              <div class="form-check col-6 col-sm-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="behavior" id="smsIncludeBehavior"
+                  checked>
+                <label class="form-check-label" for="smsIncludeBehavior">السلوك</label>
+              </div>
+              <div class="form-check col-6 col-sm-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="clothing" id="smsIncludeClothing"
+                  checked>
+                <label class="form-check-label" for="smsIncludeClothing">الهندام</label>
+              </div>
+              <div class="form-check col-6 col-sm-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="haircut" id="smsIncludeHaircut"
+                  checked>
+                <label class="form-check-label" for="smsIncludeHaircut">الحلاقة</label>
+              </div>
             </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-sms-option="behavior" id="smsIncludeBehavior"
-                checked>
-              <label class="form-check-label" for="smsIncludeBehavior">السلوك</label>
+            <div class="requirmentsRange row my-2 px-3">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" data-sms-option="requirements"
+                  id="smsIncludeRequirements" checked>
+                <label class="form-check-label" for="smsIncludeRequirements">المطلوب</label>
+              </div>
+              <div class="form-check ms-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="requirementEvaluation"
+                  id="smsIncludeRequirementEvaluation" checked>
+                <label class="form-check-label" for="smsIncludeRequirementEvaluation">التقدير</label>
+              </div>
+              <div class="form-check ms-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="requirementErrors"
+                  id="smsIncludeRequirementErrors" checked>
+                <label class="form-check-label" for="smsIncludeRequirementErrors">الأخطاء</label>
+              </div>
+              <div class="form-check ms-4">
+                <input class="form-check-input" type="checkbox" data-sms-option="requirementAlerts"
+                  id="smsIncludeRequirementAlerts" checked>
+                <label class="form-check-label" for="smsIncludeRequirementAlerts">التنبيهات</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" data-sms-option="nextRequirements"
+                  id="smsIncludeNextRequirements" checked>
+                <label class="form-check-label" for="smsIncludeNextRequirements">المطلوب القادم</label>
+              </div>
             </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-sms-option="clothing" id="smsIncludeClothing"
-                checked>
-              <label class="form-check-label" for="smsIncludeClothing">الهندام</label>
+            <div class="row mb-3 px-3">
+              <div class="col-2 form-check">
+                <input class="form-check-input" type="checkbox" data-sms-option="date" id="smsIncludeDate" checked>
+                <label class="form-check-label" for="smsIncludeDate">التاريخ</label>
+              </div>
+              <div class="col-4">
+                <div class="btn-group btn-group-sm ms-4" role="group" aria-label="تقويم التاريخ">
+                  <input class="btn-check" type="radio" name="smsDateFormat" value="hijri" id="smsIncludeHijriDate"
+                    autocomplete="off" checked>
+                  <label class="btn btn-outline-primary" for="smsIncludeHijriDate">هجري</label>
+                  <input class="btn-check" type="radio" name="smsDateFormat" value="gregorian" id="smsIncludeGregorianDate"
+                    autocomplete="off">
+                  <label class="btn btn-outline-primary" for="smsIncludeGregorianDate">ميلادي</label>
+                </div>
+              </div>
             </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-sms-option="haircut" id="smsIncludeHaircut" checked>
-              <label class="form-check-label" for="smsIncludeHaircut">الحلاقة</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-sms-option="requirements"
-                id="smsIncludeRequirements" checked>
-              <label class="form-check-label" for="smsIncludeRequirements">المطلوب</label>
-            </div>
-            <div class="form-check ms-4">
-              <input class="form-check-input" type="checkbox" data-sms-option="requirementEvaluation"
-                id="smsIncludeRequirementEvaluation" checked>
-              <label class="form-check-label" for="smsIncludeRequirementEvaluation">التقدير</label>
-            </div>
-            <div class="form-check ms-4">
-              <input class="form-check-input" type="checkbox" data-sms-option="requirementErrors"
-                id="smsIncludeRequirementErrors" checked>
-              <label class="form-check-label" for="smsIncludeRequirementErrors">الأخطاء</label>
-            </div>
-            <div class="form-check ms-4">
-              <input class="form-check-input" type="checkbox" data-sms-option="requirementAlerts"
-                id="smsIncludeRequirementAlerts" checked>
-              <label class="form-check-label" for="smsIncludeRequirementAlerts">التنبيهات</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" data-sms-option="nextRequirements"
-                id="smsIncludeNextRequirements" checked>
-              <label class="form-check-label" for="smsIncludeNextRequirements">المطلوب القادم</label>
-            </div>
+            
+            
             <div class="mt-3">
               <label class="form-label" for="smsPreview">معاينة الرسالة</label>
               <textarea class="form-control text-start mb-0" id="smsPreview" dir="auto" rows="5"
@@ -863,16 +887,20 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
           <div class="btn-group">
-            <button type="button" class="btn btn-primary" id="smsSendConfirmBtn">
+            <button type="button" class="btn btn-primary" id="smsSendConfirmBtn" data-sms-channel="sms">
               <i class="fa-solid fa-comment-sms"></i> إرسال SMS
             </button>
-            <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false" aria-label="خيارات إرسال الرسالة">
+            <button type="button" class="btn btn-primary dropdown-toggle dropdown-toggle-split"
+              data-bs-toggle="dropdown" aria-expanded="false" aria-label="خيارات إرسال الرسالة">
               <span class="visually-hidden">Toggle Dropdown</span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
-              <li><button type="button" class="dropdown-item" id="smsSendWhatsappBtn"><i class="fa-brands fa-whatsapp me-2"></i>WhatsApp</button></li>
-              <li><button type="button" class="dropdown-item" id="telegramSendBtn"><i class="fa-brands fa-telegram me-2"></i>Telegram</button></li>
-              <li><button type="button" class="dropdown-item" id="copyBtn"><i class="fa-regular fa-copy me-2"></i>نسخ الرسالة</button></li>
+              <li><button type="button" class="dropdown-item" data-sms-channel="whatsapp"><i
+                    class="fa-brands fa-whatsapp me-2"></i>WhatsApp</button></li>
+              <li><button type="button" class="dropdown-item" data-sms-channel="telegram"><i
+                    class="fa-brands fa-telegram me-2"></i>Telegram</button></li>
+              <li><button type="button" class="dropdown-item" data-sms-channel="copy"><i
+                    class="fa-regular fa-copy me-2"></i>نسخ الرسالة</button></li>
             </ul>
           </div>
         </div>
@@ -1163,9 +1191,9 @@
                               <span class="visually-hidden">Toggle Dropdown</span>
                             </button>
                             <ul class="dropdown-menu">
-                              <li><button class="dropdown-item" id="retryBtn" >إعادة</button>
+                              <li><button class="dropdown-item" id="retryBtn">إعادة</button>
                               </li>
-                              <li><button class="dropdown-item" id="nextRequirementBtn" >تلقين</button>
+                              <li><button class="dropdown-item" id="nextRequirementBtn">تلقين</button>
                               </li>
                             </ul>
                           </div>
