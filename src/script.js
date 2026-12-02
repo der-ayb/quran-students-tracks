@@ -3567,19 +3567,19 @@ async function loadDayStudentsList() {
 
         const attendanceText =
           attendanceValue == 1
-            ? `${retardText}${
+            ? `<div class='mt-1'>${retardText}${
                 isEditableDay(true) &&
                 !isTalkinClassroom &&
                 checkAuthorizedOut(requirsMoyenneValue, retardValue)
                   ? "🟢"
                   : ""
-              }`
+              }</div>`
             : attendanceValue == 0
               ? "غياب مبرر"
               : isEditableDay()
                 ? `<button oncontextmenu="const cscy=window.scrollY;markPresence(${student_id},${prePriorityObj ? true : false},true);window.scrollTo({top: cscy,behavior: 'instant'});" 
                            onclick="const cscy=window.scrollY;markPresence(${student_id},${prePriorityObj ? true : false});window.scrollTo({top: cscy,behavior: 'instant'});" 
-                           class="btn btn-sm btn-outline-primary py-0 px-1" style="transform: scale(1.3); cursor: pointer;">حاضر${isGirls ? "ة" : ""}</button>`
+                           class="btn btn-sm btn-outline-primary fs-6 px-1" style=" cursor: pointer;">حاضر${isGirls ? "ة" : ""}</button>`
                 : "غائب" + (isGirls ? "ة" : "");
 
         const requirementsSmsMessage = (selectedRequirements) =>
@@ -3741,7 +3741,7 @@ async function loadDayStudentsList() {
         { data: "history", className: "px-0 pb-0" },
         {
           data: "attendance",
-          className: "text-start pb-0",
+          className: "text-start pb-0 pt-1",
           type: "num",
           render: function (data, type, row) {
             if (type === "sort") {
