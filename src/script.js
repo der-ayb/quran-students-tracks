@@ -9387,6 +9387,25 @@ async function createTalkinBulletins(dates, studentsIDS = null) {
       isStacked,
     );
 
+    const duration = () => {
+      const date1 = statisticsDateInput._flatpickr.selectedDates[0]
+      date1.setHours(new Date().getHours());
+      const formatter1 = new Intl.DateTimeFormat("ar-DZ-u-ca-islamic-umalqura", {
+        day: "numeric",
+        month: "long",
+        year:"numeric",
+      }).format(date1);
+      const date2 = statisticsDateInput._flatpickr.selectedDates[1]
+      date2.setHours(new Date().getHours());
+      const formatter2 = new Intl.DateTimeFormat("ar-DZ-u-ca-islamic-umalqura", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(date2);
+      const sameYear = formatter1.split(" ").at(-2) === formatter2.split(" ").at(-2);
+      return `${sameYear?formatter1.substring(0, formatter1.length -8):formatter1} - ${formatter2}`;
+    };
+    
     const content = [
       // Student header
       {
@@ -9424,9 +9443,7 @@ async function createTalkinBulletins(dates, studentsIDS = null) {
         },
       },
       {
-        text: reverseArabicWords(
-          `الفترة: ${formatHijriDate(statisticsDateInput._flatpickr.selectedDates[0], true, true)} - ${formatHijriDate(statisticsDateInput._flatpickr.selectedDates[1], true, true)}`,
-        ),
+        text: reverseArabicWords(`الفترة: ${duration()}`),
         style: "subheader",
         alignment: "left",
         fontSize: isStacked ? 9 : 10,
