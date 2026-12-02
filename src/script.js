@@ -3667,7 +3667,7 @@ async function loadDayStudentsList() {
 
         const historyContent = document.createElement("span");
         historyContent.innerHTML = `<i onclick="showRequirementsHistory(${row[0]})" class="fa-solid fa-clock-rotate-left"></i>`;
-        if (parentPhone && isEditableDay(true)) {
+        if (parentPhone && isEditableDay()) {
           const smsButton = document.createElement("button");
           smsButton.type = "button";
           smsButton.className = "btn fa-solid fa-comment-sms px-2";
