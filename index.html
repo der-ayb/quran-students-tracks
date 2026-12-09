@@ -800,6 +800,93 @@
     </div>
   </div>
 
+  <div class="modal fade" id="editMultiStudentsEvaluationModal" tabindex="-1"
+    aria-labelledby="editMultiStudentsEvaluationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="editMultiStudentsEvaluationModalLabel">تعديل تقييم عدة تلاميذ</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="إغلاق"></button>
+        </div>
+        <div class="modal-body">
+          <label class="form-label" for="multiEvaluationTabs">عنصر التقييم</label>
+          <select class="form-select" id="multiEvaluationTabs">
+            <option selected disabled>---اختر عنصر---</option>
+            <option value="multiRetardPane">وقت الحضور</option>
+            <option value="multiBehaviorPane">السلوك</option>
+            <option value="multiClothingPane">الهندام</option>
+            <option value="multiHaircutPane">الحلاقة</option>
+            <option value="multiPrayerPane">الصلاة</option>
+            <option value="multiAddedPointsPane">نقاط إضافية</option>
+          </select>
+          <div class="tab-content pt-3" id="multiEvaluationTabContent">
+            <div class="tab-pane fade show active" id="multiRetardPane" role="region" aria-label="وقت الحضور">
+              <div class="input-group mb-3">
+                <span class="input-group-text">تطبيق على الجميع</span>
+                <input class="form-control" type="number" id="multiAllRetard" min="-1000" max="1000" step="1"
+                  aria-label="وقت الحضور لجميع التلاميذ">
+                <button class="btn btn-outline-primary" type="button"
+                  data-apply-evaluation-to-all="retard">تطبيق</button>
+              </div>
+              <div class="multi-students-evaluation-list" id="multiRetardRows"></div>
+            </div>
+            <div class="tab-pane fade" id="multiBehaviorPane" role="region" aria-label="السلوك" hidden>
+              <div class="input-group mb-3">
+                <span class="input-group-text">تطبيق على الجميع</span>
+                <select class="form-select" id="multiAllBehavior" aria-label="السلوك لجميع التلاميذ"></select>
+                <button class="btn btn-outline-primary" type="button"
+                  data-apply-evaluation-to-all="behavior">تطبيق</button>
+              </div>
+              <div class="multi-students-evaluation-list" id="multiBehaviorRows"></div>
+            </div>
+            <div class="tab-pane fade" id="multiClothingPane" role="region" aria-label="الهندام" hidden>
+              <div class="input-group mb-3">
+                <span class="input-group-text">تطبيق على الجميع</span>
+                <select class="form-select" id="multiAllClothing" aria-label="الهندام لجميع التلاميذ"></select>
+                <button class="btn btn-outline-primary" type="button"
+                  data-apply-evaluation-to-all="clothing">تطبيق</button>
+              </div>
+              <div class="multi-students-evaluation-list" id="multiClothingRows"></div>
+            </div>
+            <div class="tab-pane fade" id="multiHaircutPane" role="region" aria-label="الحلاقة" hidden>
+              <div class="input-group mb-3">
+                <span class="input-group-text">تطبيق على الجميع</span>
+                <select class="form-select" id="multiAllHaircut" aria-label="الحلاقة لجميع التلاميذ"></select>
+                <button class="btn btn-outline-primary" type="button"
+                  data-apply-evaluation-to-all="haircut">تطبيق</button>
+              </div>
+              <div class="multi-students-evaluation-list" id="multiHaircutRows"></div>
+            </div>
+            <div class="tab-pane fade" id="multiPrayerPane" role="region" aria-label="الصلاة" hidden>
+              <div class="input-group mb-3">
+                <span class="input-group-text">تطبيق على الجميع</span>
+                <input class="form-control" type="number" id="multiAllPrayer" min="-1000" max="1000" step="5"
+                  aria-label="الصلاة لجميع التلاميذ">
+                <button class="btn btn-outline-primary" type="button"
+                  data-apply-evaluation-to-all="prayer">تطبيق</button>
+              </div>
+              <div class="multi-students-evaluation-list" id="multiPrayerRows"></div>
+            </div>
+            <div class="tab-pane fade" id="multiAddedPointsPane" role="region" aria-label="نقاط إضافية" hidden>
+              <div class="input-group mb-3">
+                <span class="input-group-text">تطبيق على الجميع</span>
+                <input class="form-control" type="number" id="multiAllAddedPoints" min="-1000" max="1000" step="1"
+                  aria-label="نقاط إضافية لجميع التلاميذ">
+                <button class="btn btn-outline-primary" type="button"
+                  data-apply-evaluation-to-all="added_points">تطبيق</button>
+              </div>
+              <div class="multi-students-evaluation-list" id="multiAddedPointsRows"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">إلغاء</button>
+          <button type="button" class="btn btn-primary" id="saveMultiStudentsEvaluationBtn">تطبيق التقييم</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal fade" id="smsCustomizeModal" tabindex="-1" aria-labelledby="smsCustomizeModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -869,14 +956,14 @@
                   <input class="btn-check" type="radio" name="smsDateFormat" value="hijri" id="smsIncludeHijriDate"
                     autocomplete="off" checked>
                   <label class="btn btn-outline-primary" for="smsIncludeHijriDate">هجري</label>
-                  <input class="btn-check" type="radio" name="smsDateFormat" value="gregorian" id="smsIncludeGregorianDate"
-                    autocomplete="off">
+                  <input class="btn-check" type="radio" name="smsDateFormat" value="gregorian"
+                    id="smsIncludeGregorianDate" autocomplete="off">
                   <label class="btn btn-outline-primary" for="smsIncludeGregorianDate">ميلادي</label>
                 </div>
               </div>
             </div>
-            
-            
+
+
             <div class="mt-3">
               <label class="form-label" for="smsPreview">معاينة الرسالة</label>
               <textarea class="form-control text-start mb-0" id="smsPreview" dir="auto" rows="5"

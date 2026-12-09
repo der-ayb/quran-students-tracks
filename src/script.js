@@ -102,6 +102,7 @@ const currentTime = { hours: 0, minutes: 0 };
 let teachersPoints = {};
 
 const loginStatus = document.getElementById("loginStatus");
+const myOffcanvas = document.getElementById("offcanvasTop");
 
 const tabTitleLabel = document.getElementById("tabTitleLabel");
 const workingClassroomSelect = document.getElementById("workingClassroom");
@@ -185,7 +186,7 @@ const studentsDayInfos = {
 };
 const themeSelector = document.getElementById("themeSelector");
 const themeTag = document.getElementById("themeStylesheet");
-const savedTheme = localStorage.getItem("selectedTheme");
+let savedTheme = localStorage.getItem("selectedTheme");
 if (savedTheme && themeUrls[savedTheme]) {
   themeSelector.value = savedTheme;
 }
@@ -210,6 +211,24 @@ const studentsExportModalElement = document.getElementById(
 const studentsExportModal = studentsExportModalElement
   ? new bootstrap.Modal(studentsExportModalElement)
   : null;
+const editMultiStudentsEvaluationModalElement = document.getElementById(
+  "editMultiStudentsEvaluationModal",
+);
+const editMultiStudentsEvaluationModal = editMultiStudentsEvaluationModalElement
+  ? new bootstrap.Modal(editMultiStudentsEvaluationModalElement)
+  : null;
+const multiEvaluationTabs = document.getElementById("multiEvaluationTabs");
+const showMultiEvaluationPane = () => {
+  document
+    .querySelectorAll("#multiEvaluationTabContent .tab-pane")
+    .forEach((pane) => {
+      const isSelected = pane.id === multiEvaluationTabs.value;
+      pane.hidden = !isSelected;
+      pane.classList.toggle("active", isSelected);
+      pane.classList.toggle("show", isSelected);
+    });
+};
+multiEvaluationTabs?.addEventListener("change", showMultiEvaluationPane);
 const smsCustomizeModalElement = document.getElementById("smsCustomizeModal");
 const smsCustomizeModal = smsCustomizeModalElement
   ? new bootstrap.Modal(smsCustomizeModalElement)
@@ -334,6 +353,7 @@ window.addEventListener("popstate", () => {
 themeSelector.onchange = async function () {
   const theme = this.value;
   localStorage.setItem("selectedTheme", theme);
+  await setAppSetting("selectedTheme", theme);
   themeTag.href = themeUrls[theme] ?? themeUrls.solar;
 
   // Optimize theme-specific style injection/removal
@@ -567,16 +587,80 @@ function ensureStudentPausedColumn(db) {
   return true;
 }
 
+function ensureAppSettingsTable(db) {
+  const exists =
+    db.exec(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings';",
+    ).length > 0;
+  db.run(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  const legacyTheme = localStorage.getItem("selectedTheme");
+  let themeMigrated = false;
+  if (
+    legacyTheme &&
+    !db.exec("SELECT 1 FROM app_settings WHERE key = ?;", ["selectedTheme"])
+      .length
+  ) {
+    db.run("INSERT INTO app_settings (key, value) VALUES (?, ?);", [
+      "selectedTheme",
+      legacyTheme,
+    ]);
+    themeMigrated = true;
+  }
+  return !exists || themeMigrated;
+}
+
+function getAppSetting(key) {
+  if (!project_db) return null;
+  return (
+    project_db.exec("SELECT value FROM app_settings WHERE key = ?;", [key])[0]
+      ?.values[0]?.[0] ?? null
+  );
+}
+
+async function setAppSetting(key, value) {
+  if (!project_db) return;
+  project_db.run(
+    `INSERT INTO app_settings (key, value, updated_at)
+     VALUES (?, ?, CURRENT_TIMESTAMP)
+     ON CONFLICT(key) DO UPDATE SET
+       value = excluded.value,
+       updated_at = CURRENT_TIMESTAMP;`,
+    [key, String(value)],
+  );
+  await saveToIndexedDB(project_db.export());
+}
+
+window.getAppSetting = getAppSetting;
+window.setAppSetting = setAppSetting;
+
+function applyDatabaseAppSettings() {
+  const theme = getAppSetting("selectedTheme");
+  if (theme && themeUrls[theme]) {
+    savedTheme = theme;
+    themeSelector.value = theme;
+    themeSelector.dispatchEvent(new Event("change"));
+  }
+}
+
 function ensureColumnsChanges(db) {
   const birthDateColumnAdded = ensureStudentBirthDateColumn(db);
   const phoneColumnAdded = ensureStudentPhoneColumn(db);
   const pausedColumnAdded = ensureStudentPausedColumn(db);
   const pausedStudentsMigrated = migratePausedStudents(db);
+  const appSettingsTableAdded = ensureAppSettingsTable(db);
   return (
     birthDateColumnAdded ||
     phoneColumnAdded ||
     pausedColumnAdded ||
-    pausedStudentsMigrated
+    pausedStudentsMigrated ||
+    appSettingsTableAdded
   );
 }
 
@@ -689,6 +773,7 @@ async function init() {
       if (columnsChanged) {
         await saveToIndexedDB(project_db.export());
       }
+      applyDatabaseAppSettings();
       if (savedQuranData) {
         quran_db = new SQL.Database(new Uint8Array(savedQuranData));
       } else {
@@ -1730,8 +1815,8 @@ const smsDateFormatOptions = document.querySelectorAll(
   '#smsCustomizeModal input[name="smsDateFormat"]',
 );
 smsDateFormatOptions.forEach((input) => {
-  input.checked = input.value ===
-    (localStorage.getItem("smsMessageDateFormat") || "hijri");
+  input.checked =
+    input.value === (localStorage.getItem("smsMessageDateFormat") || "hijri");
 });
 const syncSmsDateFormatOptions = () => {
   smsDateFormatOptions.forEach((input) => {
@@ -1743,20 +1828,23 @@ syncSmsDateFormatOptions();
 
 const buildSmsDateMessage = () => {
   const date = new Date(`${workingDay}T12:00:00`);
+  let format = "ar-DZ-u-ca-islamic-umalqura"
   if (document.getElementById("smsIncludeGregorianDate")?.checked) {
-    const formatter = new Intl.DateTimeFormat("ar-DZ-u-ca-gregory", {
-      day: "numeric",
-      month: "long",
-      year: "numeric",
-    });
-    return `-----${formatter.format(date)}`;
+    format = "ar-DZ-u-ca-gregory"
   }
-  return `-----${formatHijriDate(date, true, true)}`;
+  const formatter = new Intl.DateTimeFormat(format, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+  return `-----${formatter.format(date)}`;
 };
 
 const buildSmsMessage = () => {
   if (!pendingSmsMessage) return "";
-  if (!pendingSmsMessage.isPresent) return pendingSmsMessage.absenceMessage || "";
+  if (!pendingSmsMessage.isPresent)
+    return pendingSmsMessage.absenceMessage || "";
 
   const selectedOptions = Array.from(
     document.querySelectorAll("#smsCustomizeModal [data-sms-option]:checked"),
@@ -1809,15 +1897,20 @@ const rememberMessagePlatform = (phone, platform) => {
   if (!phone || !["sms", "telegram", "whatsapp"].includes(platform)) return;
   const savedPlatforms = getDefaultMessagePlatforms();
   savedPlatforms[phone] = platform;
-  localStorage.setItem("defaultMessagePlatform", JSON.stringify(savedPlatforms));
+  localStorage.setItem(
+    "defaultMessagePlatform",
+    JSON.stringify(savedPlatforms),
+  );
 };
 
 const promoteSmsPlatform = (platform) => {
   const sendButton = smsSendButtonGroup?.querySelector("#smsSendConfirmBtn");
   const menuItem = Array.from(
-    smsSendButtonGroup?.querySelectorAll(".dropdown-item[data-sms-channel]") || [],
+    smsSendButtonGroup?.querySelectorAll(".dropdown-item[data-sms-channel]") ||
+      [],
   ).find((item) => item.dataset.smsChannel === platform);
-  if (!sendButton || !menuItem || sendButton.dataset.smsChannel === platform) return;
+  if (!sendButton || !menuItem || sendButton.dataset.smsChannel === platform)
+    return;
 
   const previousHtml = sendButton.innerHTML;
   const previousChannel = sendButton.dataset.smsChannel;
@@ -1833,7 +1926,8 @@ const sendSmsPreview = async (channel) => {
     return;
   }
 
-  const message = document.getElementById("smsPreview")?.value ?? buildSmsMessage();
+  const message =
+    document.getElementById("smsPreview")?.value ?? buildSmsMessage();
 
   document
     .querySelectorAll("#smsCustomizeModal [data-sms-option]:checked")
@@ -1853,8 +1947,10 @@ const sendSmsPreview = async (channel) => {
       ),
     );
 
-  smsDateFormatOptions.forEach((input) =>
-    input.checked && localStorage.setItem("smsMessageDateFormat", input.value),
+  smsDateFormatOptions.forEach(
+    (input) =>
+      input.checked &&
+      localStorage.setItem("smsMessageDateFormat", input.value),
   );
 
   if (!message.trim()) {
@@ -1887,7 +1983,7 @@ const sendSmsPreview = async (channel) => {
     window.open(
       `https://t.me/${whatsappPhone}?text=${encodeURIComponent(message)}`,
       "_blank",
-      "noopener,noreferrer"
+      "noopener,noreferrer",
     );
   } else {
     window.location.href = `sms:${phone}?body=${encodeURIComponent(message)}`;
@@ -2641,7 +2737,6 @@ function checkAuthorizedOut(requirsMoyenne, minutesToAdd) {
 }
 
 async function showOffCanvas(title, body, side = "top") {
-  const myOffcanvas = document.getElementById("offcanvasTop");
   myOffcanvas.classList.remove(
     "offcanvas-top",
     "offcanvas-end",
@@ -2900,9 +2995,9 @@ async function showStudentDayModal(
   studentDayFormSubmitBtn.nextElementSibling.disabled = true;
 
   newStudentDayModalBody.style.display = "block";
-    document
-      .getElementById("present")
-      .parentElement.style.removeProperty("display");
+  document
+    .getElementById("present")
+    .parentElement.style.removeProperty("display");
 
   if (!isMaximizeModal) {
     document.getElementById("evaluationCollapse").parentElement.style.display =
@@ -2947,16 +3042,18 @@ function parseRequirment(requir, book, bulletin = false) {
 window.showRequirementsHistory = function (student_id, page = 1) {
   let requirs = [];
   let requirsDates = [];
+  let requirsDayIds = [];
   project_db
     .exec(
-      ` SELECT dr.detail,(SELECT date FROM education_day 
+      ` SELECT dr.detail,dr.day_id,(SELECT date FROM education_day 
         WHERE id = dr.day_id) AS day_date FROM day_requirements dr
         WHERE dr.student_id = ${student_id} ORDER BY dr.day_id DESC
         LIMIT ${page * 10}`,
     )[0]
     ?.values.forEach((row) => {
       requirs.push(row[0]);
-      requirsDates.push(row[1]);
+      requirsDayIds.push(row[1]);
+      requirsDates.push(row[2]);
     });
   requirsDates = requirsDates.map((date) => new Date(date));
   showOffCanvas(
@@ -2973,7 +3070,7 @@ window.showRequirementsHistory = function (student_id, page = 1) {
               requirsDates[index],
             )} (${DateTime.fromJSDate(requirsDates[index]).hasSame(DateTime.now(), "day") ? "اليوم" : fromNow(requirsDates[index]).replace("منذ", "قبل")})
             </strong> ` +
-          `<i onclick="window.showAdvanceChart(${student_id},'${requirsDates[index]}')" class="col-1 fa-solid fa-chart-simple"></i>` +
+          `<i onclick="window.showAdvanceChart(${student_id},'${requirsDates[index]}')" class="col-1 fa-solid fa-chart-simple"></i><i onclick="window.editHistoricalStudentDay(${student_id},${requirsDayIds[index]},this)" class="col-1 fa-solid fa-pen-to-square" role="button" title="تعديل هذا اليوم"></i>` +
           (index === 0 && JSON.parse(i).at(-1)["الكتاب"] === "القرآن الكريم"
             ? `<a href="${getNextRequirement(
                 JSON.parse(i).at(-1),
@@ -2997,6 +3094,65 @@ window.showRequirementsHistory = function (student_id, page = 1) {
       `,
     "start",
   );
+};
+
+window.editStudentDay = function (
+  studentId,
+  isEvaluation = true,
+  event = null,
+) {
+  const openEditor = window.studentDayEditors?.[`${workingDayID}:${studentId}`];
+  if (!openEditor) {
+    window.showToast(
+      "warning",
+      "تعذر العثور على بيانات هذا التلميذ لهذا اليوم.",
+    );
+    return;
+  }
+  return openEditor(isEvaluation, event || { target: null, detail: false });
+};
+
+window.editHistoricalStudentDay = async function (studentId, dayId, button) {
+  if (myOffcanvas.classList.contains("show")) {
+    const hidden = new Promise((resolve) =>
+      myOffcanvas.addEventListener("hidden.bs.offcanvas", resolve, {
+        once: true,
+      }),
+    );
+    bootstrap.Offcanvas.getOrCreateInstance(myOffcanvas).hide();
+    await hidden;
+  }
+  const day = project_db?.exec(
+    `SELECT date, class_room_id FROM education_day WHERE id = ?`,
+    [dayId],
+  )[0]?.values[0];
+  if (!day) {
+    window.showToast("warning", "لم يتم العثور على هذا اليوم.");
+    return;
+  }
+  const [date, classroomId] = day;
+  if (Number(classroomId) !== Number(workingClassroomId)) {
+    window.showToast("warning", "هذا اليوم لا ينتمي إلى القسم الحالي.");
+    return;
+  }
+  const selectedWorkingDay = workingDay;
+  const selectedDayEditable = currentDayEditable;
+  workingDay = date;
+  currentDayEditable = false;
+  try {
+    await loadDayStudentsList(studentId);
+  } finally {
+    // Keep the date picker and app's selected day unchanged. The editor closure
+    // retains the historical day ID for saving this student's changes.
+    workingDay = selectedWorkingDay;
+    currentDayEditable = selectedDayEditable;
+  }
+  const openEditor = window.studentDayEditors?.[`${dayId}:${studentId}`];
+  if (!openEditor) {
+    window.showToast("warning", "تعذر فتح تحرير هذا اليوم.");
+    return;
+  }
+  window.editStudentDay(studentId, false, { target: button, detail: false });
 };
 
 window.showAdvanceChart = function (student_id, date) {
@@ -3074,7 +3230,259 @@ function getAttendanceValue(data) {
   }
 }
 
-async function loadDayStudentsList() {
+function getMultiStudentEvaluation(studentId) {
+  if (studentsDayInfos.secondDayIsWorkingDay) {
+    const result = project_db.exec(
+      "SELECT second_day FROM day_evaluations WHERE student_id = ? AND day_id = ?;",
+      [studentId, workingDayID],
+    );
+    if (!result.length || !result[0].values[0][0]) return null;
+    try {
+      const values = JSON.parse(result[0].values[0][0]);
+      return Number(values.attendance) === 1 ? values : null;
+    } catch {
+      return null;
+    }
+  }
+
+  const result = project_db.exec(
+    "SELECT attendance, retard, clothing, haircut, behavior, prayer, added_points FROM day_evaluations WHERE student_id = ? AND day_id = ?;",
+    [studentId, workingDayID],
+  );
+  if (!result.length) return null;
+  const values = Object.fromEntries(
+    result[0].columns.map((column, index) => [
+      column,
+      result[0].values[0][index],
+    ]),
+  );
+  return Number(values.attendance) === 1 ? values : null;
+}
+
+function showMultiStudentsEvaluationModal(students) {
+  if (!editMultiStudentsEvaluationModal) return;
+
+  const fields = [
+    {
+      key: "retard",
+      label: "وقت الحضور",
+      type: "number",
+      min: "-1000",
+      step: "1",
+    },
+    { key: "behavior", label: "السلوك", type: "select", source: behaviorInput },
+    {
+      key: "clothing",
+      label: "الهندام",
+      type: "select",
+      source: clothingInput,
+    },
+    { key: "haircut", label: "الحلاقة", type: "select", source: haircutInput },
+    { key: "prayer", label: "الصلاة", type: "number", min: "-1000", step: "5" },
+    {
+      key: "added_points",
+      label: "نقاط إضافية",
+      type: "number",
+      min: "-1000",
+      step: "1",
+    },
+  ];
+  const rowContainers = Object.fromEntries(
+    fields.map((field) => {
+      const id =
+        field.key === "added_points"
+          ? "multiAddedPointsRows"
+          : `multi${field.key[0].toUpperCase()}${field.key.slice(1)}Rows`;
+      const container = document.getElementById(id);
+      container.replaceChildren();
+      return [field.key, container];
+    }),
+  );
+  for (const field of fields.filter((item) => item.type === "select")) {
+    const bulkSelect = document.getElementById(
+      `multiAll${field.key[0].toUpperCase()}${field.key.slice(1)}`,
+    );
+    bulkSelect.innerHTML = field.source.innerHTML;
+    bulkSelect.disabled = field.key === "haircut" && isGirls;
+    bulkSelect.nextElementSibling.disabled = field.key === "haircut" && isGirls;
+  }
+  for (const field of fields.filter((item) => item.type === "number")) {
+    const key =
+      field.key === "added_points"
+        ? "AddedPoints"
+        : `${field.key[0].toUpperCase()}${field.key.slice(1)}`;
+    const bulkInput = document.getElementById(`multiAll${key}`);
+    bulkInput.value = "";
+    bulkInput.disabled = false;
+    bulkInput.nextElementSibling.disabled = false;
+  }
+
+  for (const student of students) {
+    const currentValues = getMultiStudentEvaluation(student.id);
+    if (!currentValues) continue;
+    for (const field of fields) {
+      const group = document.createElement("div");
+      group.className = "input-group mb-2";
+      group.dataset.studentId = student.id;
+      group.dataset.present = "true";
+
+      const nameLabel = document.createElement("span");
+      nameLabel.className = "input-group-text multi-student-name";
+      nameLabel.textContent = student.name;
+      group.appendChild(nameLabel);
+
+      let input;
+      if (field.type === "select") {
+        input = document.createElement("select");
+        input.className = "form-select form-select-sm text-center";
+        for (const option of field.source.options) {
+          input.appendChild(option.cloneNode(true));
+        }
+      } else {
+        input = document.createElement("input");
+        input.type = "number";
+        input.className = "form-control form-control-sm text-center";
+        input.step = field.step;
+        input.min = field.min;
+        input.max = "1000";
+      }
+      input.dataset.evaluationField = field.key;
+      input.setAttribute("aria-label", `${student.name}: ${field.label}`);
+      input.value = currentValues[field.key] ?? "0";
+      input.disabled = field.key === "haircut" && isGirls;
+      group.appendChild(input);
+      rowContainers[field.key].appendChild(group);
+    }
+  }
+  editMultiStudentsEvaluationModal.show();
+}
+
+document
+  .querySelectorAll("[data-apply-evaluation-to-all]")
+  .forEach((button) => {
+    button.addEventListener("click", () => {
+      const field = button.dataset.applyEvaluationToAll;
+      const controlKey =
+        field === "added_points"
+          ? "AddedPoints"
+          : `${field[0].toUpperCase()}${field.slice(1)}`;
+      const bulkInput = document.getElementById(`multiAll${controlKey}`);
+      if (bulkInput.value === "") {
+        window.showToast("warning", "أدخل قيمة أولًا.");
+        return;
+      }
+      const targetId =
+        field === "added_points"
+          ? "multiAddedPointsRows"
+          : `multi${controlKey}Rows`;
+      const rowInputs = document.querySelectorAll(
+        `#${targetId} [data-present='true'] [data-evaluation-field]`,
+      );
+      let appliedCount = 0;
+      rowInputs.forEach((input) => {
+        if (input.disabled) return;
+        input.value = bulkInput.value;
+        appliedCount += 1;
+      });
+      if (appliedCount) {
+        window.showToast(
+          "success",
+          `تم تطبيق القيمة على ${appliedCount} تلميذًا.`,
+        );
+      } else {
+        window.showToast(
+          "warning",
+          "لا يوجد تلاميذ حاضرون لتطبيق القيمة عليهم.",
+        );
+      }
+    });
+  });
+
+document
+  .getElementById("saveMultiStudentsEvaluationBtn")
+  ?.addEventListener("click", async () => {
+    if (!project_db || !workingDayID) {
+      window.showToast("error", "تعذر العثور على يوم الدراسة الحالي.");
+      return;
+    }
+
+    let updatedStudents = 0;
+    try {
+      project_db.run("BEGIN TRANSACTION;");
+      for (const row of document.querySelectorAll(
+        "#multiRetardRows [data-present='true']",
+      )) {
+        const studentId = Number(row.dataset.studentId);
+        const values = getMultiStudentEvaluation(studentId);
+        if (!values) continue;
+
+        for (const field of [
+          "retard",
+          "behavior",
+          "clothing",
+          "haircut",
+          "prayer",
+          "added_points",
+        ]) {
+          const input = document.querySelector(
+            `#multi${field === "added_points" ? "AddedPoints" : field[0].toUpperCase() + field.slice(1)}Rows [data-student-id="${studentId}"] [data-evaluation-field]`,
+          );
+          if (!input || input.disabled) continue;
+          const value = Number(input.value);
+          values[field] = field === "retard" ? value || 0 : value || null;
+        }
+        values.moyenne = calcEvaluationMoyenne(
+          values.retard,
+          values.clothing,
+          values.haircut,
+          values.behavior,
+          values.prayer,
+          values.added_points,
+        );
+
+        if (studentsDayInfos.secondDayIsWorkingDay) {
+          project_db.run(
+            "UPDATE day_evaluations SET second_day = ? WHERE student_id = ? AND day_id = ?;",
+            [JSON.stringify(values), studentId, workingDayID],
+          );
+        } else {
+          project_db.run(
+            "UPDATE day_evaluations SET retard = ?, clothing = ?, haircut = ?, behavior = ?, prayer = ?, added_points = ?, moyenne = ? WHERE student_id = ? AND day_id = ? AND attendance = 1;",
+            [
+              values.retard,
+              values.clothing,
+              values.haircut,
+              values.behavior,
+              values.prayer,
+              values.added_points,
+              values.moyenne,
+              studentId,
+              workingDayID,
+            ],
+          );
+        }
+        updatedStudents += 1;
+      }
+      project_db.run("COMMIT;");
+      await saveToIndexedDB(project_db.export());
+      editMultiStudentsEvaluationModal.hide();
+      window.showToast(
+        updatedStudents ? "success" : "warning",
+        updatedStudents
+          ? `تم تحديث تقييم ${updatedStudents} تلميذًا.`
+          : "لم يتم تحديث أي تقييم.",
+      );
+      await loadDayStudentsList();
+    } catch (error) {
+      try {
+        project_db.run("ROLLBACK;");
+      } catch {}
+      window.showToast("error", `تعذر تحديث التقييمات: ${error.message}`);
+    }
+  });
+
+async function loadDayStudentsList(includeStudentId = null) {
+  window.studentDayEditors = {};
   dayNoteContainer.style.display = "none";
   if (!project_db) {
     window.showToast("info", "لا توجد قاعدة بيانات مفتوحة....");
@@ -3185,9 +3593,10 @@ async function loadDayStudentsList() {
       FROM students s
       LEFT JOIN day_requirements dr ON s.id = dr.student_id AND dr.day_id = '${workingDayID}'
       LEFT JOIN day_evaluations de ON s.id = de.student_id AND de.day_id = '${workingDayID}'
-      WHERE s.class_room_id = ${workingClassroomId} AND COALESCE(s.is_paused, 0) = 0
+      WHERE (s.class_room_id = ${workingClassroomId} AND COALESCE(s.is_paused, 0) = 0)
+         OR s.id = ${Number(includeStudentId) || 0}
       GROUP BY s.id, studentFName , studentLName
-      ORDER BY s.id
+      ORDER BY (s.id = ${Number(includeStudentId) || 0}) DESC, s.id
       LIMIT 100`);
 
     const data = [];
@@ -3264,7 +3673,7 @@ async function loadDayStudentsList() {
         }
 
         const is_talkin_classroom = isTalkinClassroom;
-        function editStudentDay(isEvaluation = true, event = null) {
+        function openStudentDayEditor(isEvaluation = true, event = null) {
           const preStudentsRetrys = localStorage.getItem("studentsRetrys")
             ? JSON.parse(localStorage.getItem("studentsRetrys"))
             : {};
@@ -3505,6 +3914,11 @@ async function loadDayStudentsList() {
           };
         }
 
+        window.studentDayEditors[`${workingDayID}:${student_id}`] = (
+          isEvaluation = true,
+          event = null,
+        ) => openStudentDayEditor(isEvaluation, event);
+
         // edit button
         const evaluationDayContainer = !isTalkinClassroom
           ? document.createElement("div")
@@ -3515,7 +3929,8 @@ async function loadDayStudentsList() {
             : null;
           if (evaluationDayIcon) {
             evaluationDayIcon.className = "fa-solid fa-pen-to-square";
-            evaluationDayIcon.onclick = (e) => editStudentDay(true, e);
+            evaluationDayIcon.onclick = (e) =>
+              window.editStudentDay(student_id, true, e);
           }
 
           if (!attendanceValue) {
@@ -3553,7 +3968,7 @@ async function loadDayStudentsList() {
             "transform: scale(1.5); cursor: pointer;";
 
           addRequirsBtn.onclick = (e) => {
-            editStudentDay(false, e);
+            window.editStudentDay(student_id, false, e);
           };
         }
 
@@ -3650,24 +4065,34 @@ async function loadDayStudentsList() {
               ? (selectedRequirements) =>
                   `المطلوب:${requirementsSmsMessage(selectedRequirements)}`
               : null,
-          nextRequirements: localStorage.getItem("nextRequirements") && JSON.parse(localStorage.getItem("nextRequirements"))[student_id]
-            ? `المطلوب القادم:${parseRequirment(
-                `${
-                  quranData.surahs[JSON.parse(localStorage.getItem("nextRequirements"))[student_id]["firstSurah"]].name
-                }#-#${JSON.parse(localStorage.getItem("nextRequirements"))[student_id]["firstAyah"]}#إلى#${
-                  quranData.surahs[JSON.parse(localStorage.getItem("nextRequirements"))[student_id]["secondSurah"]].name
-                }#-#${JSON.parse(localStorage.getItem("nextRequirements"))[student_id]["secondAyah"]}`,
-                "القرآن الكريم",
-                false,
-              )}`
-            : null,
+          nextRequirements:
+            localStorage.getItem("nextRequirements") &&
+            JSON.parse(localStorage.getItem("nextRequirements"))[student_id]
+              ? `المطلوب القادم:${parseRequirment(
+                  `${
+                    quranData.surahs[
+                      JSON.parse(localStorage.getItem("nextRequirements"))[
+                        student_id
+                      ]["firstSurah"]
+                    ].name
+                  }#-#${JSON.parse(localStorage.getItem("nextRequirements"))[student_id]["firstAyah"]}#إلى#${
+                    quranData.surahs[
+                      JSON.parse(localStorage.getItem("nextRequirements"))[
+                        student_id
+                      ]["secondSurah"]
+                    ].name
+                  }#-#${JSON.parse(localStorage.getItem("nextRequirements"))[student_id]["secondAyah"]}`,
+                  "القرآن الكريم",
+                  false,
+                )}`
+              : null,
           date: buildSmsDateMessage,
         };
         const absenceSmsMessage = `السلام عليكم. ليكن في علمكم أن إبن${isGirls ? "ت" : ""}كم ${studentFName} غائب${isGirls ? "ة" : ""} عن حصة تحفيظ القرآن اليوم`;
 
         const historyContent = document.createElement("span");
         historyContent.innerHTML = `<i onclick="showRequirementsHistory(${row[0]})" class="fa-solid fa-clock-rotate-left"></i>`;
-        if (parentPhone && isEditableDay(true)) {
+        if (parentPhone && isEditableDay()) {
           const smsButton = document.createElement("button");
           smsButton.type = "button";
           smsButton.className = "btn fa-solid fa-comment-sms px-2";
@@ -3898,7 +4323,7 @@ async function loadDayStudentsList() {
                   }
 
                   const selectedRows = dt
-                    .rows({ selected: true })
+                    .rows()
                     .data()
                     .toArray();
 
@@ -3906,9 +4331,11 @@ async function loadDayStudentsList() {
                     window.showToast("info", "الرجاء اختيار تلاميذ.");
                     return;
                   }
-                  
-                  
-
+                  showMultiStudentsEvaluationModal(
+                    selectedRows
+                      .map((row) => ({ id: Number(row.id), name: row.student }))
+                      .filter((student) => Number.isFinite(student.id)),
+                  );
                 },
               },
               {

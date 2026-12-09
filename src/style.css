@@ -880,3 +880,18 @@ th.header-rotated>div>span {
 .sweet-alert.sal-modal p {
   display: none;
 }
+
+.multi-students-evaluation-list {
+  max-height: 65vh;
+  overflow-y: auto;
+  padding-inline: 1px;
+}
+
+.multi-students-evaluation-list .input-group-text {
+  min-width: 9rem;
+}
+
+.multi-students-evaluation-list .form-control,
+.multi-students-evaluation-list .form-select {
+  min-width: 0;
+}
