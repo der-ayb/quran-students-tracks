@@ -1658,6 +1658,7 @@ async function loadStudentsList() {
         data.push({
           select: "",
           id: row[0],
+          isPaused,
           num: data.length + 1,
           name:
             row[result.columns.indexOf("fname")] +
@@ -2026,9 +2027,7 @@ smsSendButtonGroup?.addEventListener("click", (event) => {
   if (sendButton) sendSmsPreview(sendButton.dataset.smsChannel);
 });
 
-document
-  .getElementById("studentsExportConfirmBtn")
-  ?.addEventListener("click", async function () {
+async function exportStudents(fileType) {
     const checkedExportsColumnsInputs = document.querySelectorAll(
       "#studentsExportModal [data-export-column]:checked",
     );
@@ -2040,12 +2039,12 @@ document
       return;
     }
 
-    const fileType = document.querySelector(
-      'input[name="studentsExportType"]:checked',
-    ).value;
     const birthDateCalendar = document.querySelector(
       'input[name="studentBirthDateCalendar"]:checked',
     ).value;
+    const activeStudentsOnly = document.getElementById(
+      "exportActiveStudentsOnly",
+    ).checked;
     if (fileType === "pdf") await initializePdfMake();
 
     const table = $("#studentsListTable").DataTable();
@@ -2055,6 +2054,7 @@ document
       filename: "قائمة التلاميذ",
       exportOptions: {
         columns: selectedColumns,
+        rows: (_index, rowData) => !activeStudentsOnly || !rowData.isPaused,
         modifier: { search: "applied", order: "applied" },
         format: {
           header: (data, column) => {
@@ -2133,7 +2133,14 @@ document
     studentsExportModal.hide();
     exportButton.trigger();
     exportButton.remove();
-  });
+}
+
+document
+  .getElementById("studentsExportExcelBtn")
+  ?.addEventListener("click", () => exportStudents("excel"));
+document
+  .getElementById("studentsExportPdfBtn")
+  ?.addEventListener("click", () => exportStudents("pdf"));
 
 // day students list tab
 newStudentInfosForm.addEventListener("submit", async (e) => {
