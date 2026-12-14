@@ -423,6 +423,22 @@ document.addEventListener("DOMContentLoaded", async function () {
   if (birthdateInput) {
     const today = new Date();
     birthdateInput._flatpickr = flatpickr(birthdateInput, {
+      onReady: function(selectedDates, dateStr, instance) {
+        const yearDropdown = instance.calendarContainer.querySelector(".flatpickr-monthDropdown-years");
+        const currentMonthContainer = instance.calendarContainer.querySelector(".flatpickr-current-month");
+        const yearsWrapper = instance.calendarContainer.querySelector(".flatpickr-years");
+
+        if (yearDropdown && currentMonthContainer) {
+          // Moves the select element right after .numInputWrapper
+          currentMonthContainer.appendChild(yearDropdown);
+
+          // Optional: remove the now-empty top bar
+          if (yearsWrapper) {
+            yearsWrapper.remove();
+            instance.calendarContainer.querySelector(".numInputWrapper").hidden = true; // Hide the default year input
+          }
+        }
+      },
       dateFormat: "Y-m-d",
       maxDate: new Date(
         today.getFullYear() - 3,
@@ -1573,7 +1589,12 @@ async function loadStudentsList() {
               : birthYearIndex >= 0
                 ? result[0].values[0][birthYearIndex]
                 : "";
-          birthdateInput.value = normalizeBirthDateValue(rawBirthDate);
+          const birthdate = normalizeBirthDateValue(rawBirthDate);
+          if (birthdateInput._flatpickr) {
+            birthdateInput._flatpickr.setDate(birthdate, false);
+          } else {
+            birthdateInput.value = birthdate;
+          }
           const studentPhoneIndex = result[0].columns.indexOf("student_phone");
           studentPhoneIntl?.setNumber(
             studentPhoneIndex >= 0
